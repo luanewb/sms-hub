@@ -1,0 +1,21 @@
+{
+  "name": "sms-verify-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo mobile app, backend API, and landing page for a virtual SMS verification product.",
+  "workspaces": [
+    "apps/api",
+    "apps/mobile",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:api": "npm --workspace apps/api run dev",
+    "dev:mobile": "npm --workspace apps/mobile run start",
+    "dev:web": "npm --workspace apps/web run dev",
+    "build": "npm --workspaces --if-present run build",
+    "test": "npm --workspaces --if-present run test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

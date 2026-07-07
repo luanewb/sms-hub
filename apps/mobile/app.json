@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "SMS Verify Hub",
+    "slug": "sms-verify-hub",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "smsverifyhub",
+    "userInterfaceStyle": "light",
+    "assetBundlePatterns": ["**/*"],
+    "android": {
+      "package": "com.smsverifyhub.app",
+      "permissions": []
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "apiUrl": "http://localhost:4000"
+    }
+  }
+}
