@@ -1,10 +1,7 @@
 import type { Activation, Country, Service, Wallet } from "./types";
 
-const runtimeEnv =
-  typeof process !== "undefined" && process.env ? process.env : undefined;
-
 const API_URL =
-  runtimeEnv?.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:4000";
+  process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:4000";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {

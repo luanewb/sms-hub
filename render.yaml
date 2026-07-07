@@ -39,10 +39,7 @@ services:
     autoDeployTrigger: commit
     envVars:
       - key: EXPO_PUBLIC_API_URL
-        fromService:
-          type: web
-          name: sms-hub-api
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://sms-hub-api.onrender.com
     routes:
       - type: rewrite
         source: /*
