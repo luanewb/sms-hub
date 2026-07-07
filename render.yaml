@@ -34,7 +34,7 @@ services:
     runtime: static
     repo: https://github.com/luanewb/sms-hub
     branch: main
-    buildCommand: npm ci && npm --workspace apps/mobile run export:web
+    buildCommand: npm ci && EXPO_PUBLIC_API_URL=https://sms-hub-api.onrender.com npm --workspace apps/mobile run export:web
     staticPublishPath: apps/mobile/dist
     autoDeployTrigger: commit
     envVars:
