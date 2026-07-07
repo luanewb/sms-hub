@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: sms-hub-api
+    runtime: node
+    repo: https://github.com/luanewb/sms-hub
+    branch: main
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm --workspace apps/api run build
+    startCommand: npm --workspace apps/api run start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: PROVIDER_MODE
+        value: mock
+
+  - type: web
+    name: sms-hub-web
+    runtime: static
+    repo: https://github.com/luanewb/sms-hub
+    branch: main
+    buildCommand: npm ci && npm --workspace apps/web run build
+    staticPublishPath: apps/web/dist
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: sms-hub-mobile
+    runtime: static
+    repo: https://github.com/luanewb/sms-hub
+    branch: main
+    buildCommand: npm ci && npm --workspace apps/mobile run export:web
+    staticPublishPath: apps/mobile/dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: EXPO_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: sms-hub-api
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

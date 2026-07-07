@@ -31,3 +31,14 @@ The app uses a mock provider by default. It returns realistic countries, service
 ## Compliance Positioning
 
 Visible copy intentionally frames the product as a temporary second number for legitimate verification. It avoids claims about bypassing verification, creating fake accounts, spam, or mass registration.
+
+## Render Deployment
+
+This repo includes `render.yaml` for Render Blueprint deploys:
+
+- `sms-hub-api`: Node/Express API in mock provider mode.
+- `sms-hub-web`: public landing page.
+- `sms-hub-mobile`: Expo web demo wired to the deployed API URL.
+
+In Render, create a new Blueprint from `https://github.com/luanewb/sms-hub`
+and select the `main` branch. Render will create the API and both static sites.
