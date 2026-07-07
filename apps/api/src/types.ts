@@ -22,6 +22,24 @@ export type Wallet = {
   currency: string;
 };
 
+export type UserRole = "admin" | "user";
+
+export type UserStatus = "active" | "disabled";
+
+export type UserAccount = {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+};
+
+export type AuthSession = {
+  user: UserAccount;
+  token: string;
+};
+
 export type Activation = {
   id: string;
   serviceId: string;
@@ -37,7 +55,7 @@ export type Activation = {
 
 export type PurchaseRecord = {
   id: string;
-  provider: "demo" | "google-play";
+  provider: "manual" | "google-play";
   productId: string;
   amount: number;
   currency: string;

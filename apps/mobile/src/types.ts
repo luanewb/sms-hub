@@ -22,6 +22,24 @@ export type Wallet = {
   currency: string;
 };
 
+export type UserRole = "admin" | "user";
+
+export type UserStatus = "active" | "disabled";
+
+export type UserAccount = {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+};
+
+export type AuthSession = {
+  user: UserAccount;
+  token: string;
+};
+
 export type Activation = {
   id: string;
   serviceId: string;

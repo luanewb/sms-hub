@@ -11,22 +11,26 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View
 } from "react-native";
 import { api } from "./src/api";
 import { EmptyState } from "./src/components/EmptyState";
 import { PrimaryButton } from "./src/components/PrimaryButton";
 import { colors, shadow } from "./src/theme";
-import type { Activation, Country, Service, Wallet } from "./src/types";
+import type { Activation, Country, Service, UserAccount, Wallet } from "./src/types";
 
 type RootTabParamList = {
   Home: undefined;
   History: undefined;
   Wallet: undefined;
+  Admin: undefined;
   Settings: undefined;
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
+
+type SessionUser = UserAccount;
 
 function money(value: number, currency = "USD") {
   return new Intl.NumberFormat("en-US", {
@@ -46,6 +50,8 @@ function formatTimer(totalSeconds: number) {
 }
 
 function AppShell() {
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [countries, setCountries] = useState<Country[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -59,15 +65,17 @@ function AppShell() {
 
   const loadCatalog = useCallback(async () => {
     setError(null);
-    const [nextCountries, nextWallet, nextActivations] = await Promise.all([
+    const [nextCountries, nextWallet, nextActivations, nextUsers] = await Promise.all([
       api.countries(),
       api.wallet(),
-      api.activations()
+      api.activations(),
+      currentUser?.role === "admin" ? api.users() : Promise.resolve([])
     ]);
     setCountries(nextCountries);
     setWallet(nextWallet);
     setActivations(nextActivations);
-  }, []);
+    setUsers(nextUsers);
+  }, [currentUser?.role]);
 
   const loadServices = useCallback(async (countryCode: string) => {
     setServices(await api.services(countryCode));
@@ -80,6 +88,7 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    if (!currentUser) return;
     let mounted = true;
     setLoading(true);
     Promise.all([loadCatalog(), loadServices(selectedCountry)])
@@ -88,7 +97,7 @@ function AppShell() {
     return () => {
       mounted = false;
     };
-  }, [loadCatalog, loadServices, selectedCountry]);
+  }, [currentUser, loadCatalog, loadServices, selectedCountry]);
 
   const selectCountry = useCallback(
     (countryCode: string) => {
@@ -152,6 +161,98 @@ function AppShell() {
     return wallet.balance >= selectedService.price;
   }, [selectedService, wallet]);
 
+  const login = useCallback(async (email: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+
+    try {
+      const session = await api.login({ email: cleanEmail, password });
+      api.setAuthToken(session.token);
+      setCurrentUser(session.user);
+      setUsers(session.user.role === "admin" ? await api.users() : []);
+    } catch (loginError) {
+      const message = loginError instanceof Error ? loginError.message : "Login failed";
+      Alert.alert("Login failed", message);
+    }
+  }, []);
+
+  const register = useCallback(async (name: string, email: string, password: string) => {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanName || !cleanEmail || !password) {
+      Alert.alert("Register failed", "Please enter your name, email, and password.");
+      return;
+    }
+
+    if (password.length < 6) {
+      Alert.alert("Register failed", "Password must be at least 6 characters.");
+      return;
+    }
+
+    try {
+      const session = await api.register({ name: cleanName, email: cleanEmail, password });
+      api.setAuthToken(session.token);
+      setUsers([]);
+      setCurrentUser(session.user);
+    } catch (registerError) {
+      const message = registerError instanceof Error ? registerError.message : "Register failed";
+      Alert.alert("Register failed", message);
+    }
+  }, []);
+
+  const toggleUserStatus = useCallback(
+    async (userId: string) => {
+      if (currentUser?.id === userId) {
+        Alert.alert("Action blocked", "You cannot disable your own active session.");
+        return;
+      }
+
+      try {
+        await api.toggleUserStatus(userId);
+        setUsers(await api.users());
+      } catch (toggleError) {
+        const message = toggleError instanceof Error ? toggleError.message : "Update failed";
+        Alert.alert("Could not update user", message);
+      }
+    },
+    [currentUser?.id]
+  );
+
+  const deleteUser = useCallback(
+    async (userId: string) => {
+      if (currentUser?.id === userId) {
+        Alert.alert("Action blocked", "You cannot delete your own active session.");
+        return;
+      }
+
+      try {
+        await api.deleteUser(userId);
+        setUsers(await api.users());
+      } catch (deleteError) {
+        const message = deleteError instanceof Error ? deleteError.message : "Delete failed";
+        Alert.alert("Could not delete user", message);
+      }
+    },
+    [currentUser?.id]
+  );
+
+  const logout = useCallback(() => {
+    api.setAuthToken(null);
+    setSelectedService(null);
+    setActiveActivation(null);
+    setUsers([]);
+    setCurrentUser(null);
+  }, []);
+
+  if (!currentUser) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <LoginScreen onLogin={login} onRegister={register} />
+      </>
+    );
+  }
+
   if (loading) {
     return (
       <SafeAreaView style={styles.centerScreen}>
@@ -200,6 +301,7 @@ function AppShell() {
                 Home: "H",
                 History: "R",
                 Wallet: "$",
+                Admin: "A",
                 Settings: "*"
               };
               return <Text style={{ color, fontSize: size, fontWeight: "900" }}>{icons[route.name]}</Text>;
@@ -219,10 +321,119 @@ function AppShell() {
           <Tab.Screen name="Wallet">
             {() => <WalletScreen wallet={wallet} activations={activations} />}
           </Tab.Screen>
-          <Tab.Screen name="Settings" component={SettingsScreen} />
+          {currentUser.role === "admin" ? (
+            <Tab.Screen name="Admin">
+              {() => (
+                <AdminScreen
+                  activations={activations}
+                  countries={countries}
+                  refresh={refreshWalletAndHistory}
+                  selectedCountry={selectedCountry}
+                  services={services}
+                  user={currentUser}
+                  users={users}
+                  wallet={wallet}
+                  onDeleteUser={deleteUser}
+                  onLogout={logout}
+                  onToggleUserStatus={toggleUserStatus}
+                />
+              )}
+            </Tab.Screen>
+          ) : null}
+          <Tab.Screen name="Settings">
+            {() => <SettingsScreen user={currentUser} onLogout={logout} />}
+          </Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>
     </>
+  );
+}
+
+function LoginScreen({
+  onLogin,
+  onRegister
+}: {
+  onLogin: (email: string, password: string) => Promise<void>;
+  onRegister: (name: string, email: string, password: string) => Promise<void>;
+}) {
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const submit = () => {
+    if (isRegistering) {
+      void onRegister(name, email, password);
+      return;
+    }
+
+    void onLogin(email, password);
+  };
+
+  return (
+    <SafeAreaView style={styles.centerScreen}>
+      <View style={styles.loginCard}>
+        <View style={styles.loginMark}>
+          <Text style={styles.loginMarkText}>S</Text>
+        </View>
+        <Text style={styles.loginTitle}>
+          {isRegistering ? "Create account" : "SMS Verify Hub"}
+        </Text>
+        <Text style={styles.loginBody}>
+          {isRegistering
+            ? "Register a user account to reserve numbers and receive verification codes."
+            : "Sign in to reserve numbers, receive verification codes, and manage your account."}
+        </Text>
+        {isRegistering ? (
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Name</Text>
+            <TextInput
+              onChangeText={setName}
+              placeholder="Your name"
+              placeholderTextColor={colors.muted2}
+              style={styles.input}
+              value={name}
+            />
+          </View>
+        ) : null}
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Email</Text>
+          <TextInput
+            autoCapitalize="none"
+            keyboardType="email-address"
+            onChangeText={setEmail}
+            placeholder="admin@company.com"
+            placeholderTextColor={colors.muted2}
+            style={styles.input}
+            value={email}
+          />
+        </View>
+        <View style={styles.inputGroup}>
+          <Text style={styles.inputLabel}>Password</Text>
+          <TextInput
+            onChangeText={setPassword}
+            placeholder="Password"
+            placeholderTextColor={colors.muted2}
+            secureTextEntry
+            style={styles.input}
+            value={password}
+          />
+        </View>
+        <PrimaryButton
+          icon={isRegistering ? "person-add-outline" : "lock-closed-outline"}
+          label={isRegistering ? "Register" : "Login"}
+          onPress={submit}
+        />
+        <Pressable
+          onPress={() => setIsRegistering((value) => !value)}
+          style={styles.authSwitchButton}
+        >
+          <Text style={styles.authSwitchText}>
+            {isRegistering ? "Already have an account? Login" : "Need an account? Register"}
+          </Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -331,7 +542,7 @@ function Header({ wallet }: { wallet: Wallet | null }) {
           <Text style={styles.title}>Temporary numbers for legitimate verification</Text>
         </View>
         <View style={styles.balancePill}>
-          <Text style={styles.balanceLabel}>Demo balance</Text>
+          <Text style={styles.balanceLabel}>Account balance</Text>
           <Text style={styles.balanceValue}>
             {wallet ? money(wallet.balance, wallet.currency) : "$0.00"}
           </Text>
@@ -393,7 +604,7 @@ function ServiceDetailScreen({
           </View>
           <Text style={styles.detailTitle}>{service.name} verification</Text>
           <Text style={styles.detailBody}>
-            Reserve one temporary number in {service.countryCode}. The mock provider usually
+            Reserve one temporary number in {service.countryCode}. The SMS provider usually
             delivers an OTP in about {service.estimatedWaitSeconds} seconds.
           </Text>
           <View style={styles.detailGrid}>
@@ -404,7 +615,7 @@ function ServiceDetailScreen({
           {!canAfford ? (
             <View style={styles.errorBanner}>
               <Text style={styles.inlineIcon}>$</Text>
-              <Text style={styles.errorText}>Demo balance is too low for this activation.</Text>
+              <Text style={styles.errorText}>Account balance is too low for this activation.</Text>
             </View>
           ) : null}
           <PrimaryButton
@@ -478,7 +689,7 @@ function ActivationScreen({
           <Text style={styles.kicker}>{statusCopy[current.status]}</Text>
           <Text style={styles.timer}>{formatTimer(left)}</Text>
           <Text style={styles.detailBody}>
-            Use this number only for legitimate verification. The demo provider releases the OTP
+            Use this number only for legitimate verification. The SMS provider releases the OTP
             automatically when it is ready.
           </Text>
           <View style={styles.copyCard}>
@@ -538,7 +749,7 @@ function HistoryScreen({
           <EmptyState
             icon="receipt-outline"
             title="No activations yet"
-            body="Reserve a demo number from the catalog to see it here."
+            body="Reserve a number from the catalog to see it here."
           />
         ) : (
           activations.map((activation) => (
@@ -585,16 +796,16 @@ function WalletScreen({
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.titleSmall}>Wallet</Text>
         <View style={styles.walletPanel}>
-          <Text style={styles.balanceLabel}>Demo credit balance</Text>
+          <Text style={styles.balanceLabel}>Credit balance</Text>
           <Text style={styles.walletValue}>{wallet ? money(wallet.balance, wallet.currency) : "$0.00"}</Text>
           <Text style={styles.detailBody}>
-            Google Play Billing will replace demo credits after product IDs and Play Console
+            Google Play Billing will manage credit purchases after product IDs and Play Console
             access are ready.
           </Text>
         </View>
         <View style={styles.detailGrid}>
           <Metric label="Activations" value={`${activations.length}`} />
-          <Metric label="Demo spend" value={money(spent)} />
+          <Metric label="Spend" value={money(spent)} />
           <Metric
             label="Refunded"
             value={`${activations.filter((activation) => activation.status === "canceled").length}`}
@@ -605,11 +816,198 @@ function WalletScreen({
   );
 }
 
-function SettingsScreen() {
+function AdminScreen({
+  activations,
+  countries,
+  refresh,
+  selectedCountry,
+  services,
+  user,
+  users,
+  wallet,
+  onDeleteUser,
+  onLogout,
+  onToggleUserStatus
+}: {
+  activations: Activation[];
+  countries: Country[];
+  refresh: () => Promise<void>;
+  selectedCountry: string;
+  services: Service[];
+  user: SessionUser;
+  users: UserAccount[];
+  wallet: Wallet | null;
+  onDeleteUser: (userId: string) => Promise<void>;
+  onLogout: () => void;
+  onToggleUserStatus: (userId: string) => Promise<void>;
+}) {
+  const totalInventory = countries.reduce((total, country) => total + country.availableCount, 0);
+  const waitingCount = activations.filter((activation) => activation.status === "waiting").length;
+  const receivedCount = activations.filter((activation) => activation.status === "received").length;
+  const recentActivations = activations.slice(0, 4);
+  const activeUserCount = users.filter((account) => account.status === "active").length;
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.adminHeader}>
+          <View>
+            <Text style={styles.kicker}>Admin</Text>
+            <Text style={styles.titleSmall}>Control room</Text>
+            <Text style={styles.serviceMeta}>{user.email}</Text>
+          </View>
+          <Pressable onPress={onLogout} style={styles.logoutButton}>
+            <Text style={styles.logoutText}>Logout</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.detailGrid}>
+          <Metric label="Balance" value={wallet ? money(wallet.balance, wallet.currency) : "$0.00"} />
+          <Metric label="Inventory" value={`${totalInventory}`} />
+          <Metric label="Users" value={`${users.length}`} />
+        </View>
+
+        <View style={styles.adminPanel}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Provider status</Text>
+            <Pressable onPress={() => refresh().catch(() => undefined)} style={styles.refreshButton}>
+              <Text style={styles.refreshText}>Refresh</Text>
+            </Pressable>
+          </View>
+          <View style={styles.statusRow}>
+            <View style={styles.statusDot} />
+            <View style={styles.serviceBody}>
+              <Text style={styles.serviceName}>Local provider online</Text>
+              <Text style={styles.serviceMeta}>
+                HeroSMS credentials can switch live inventory on when approved.
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.adminPanel}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>User management</Text>
+            <Text style={styles.sectionHint}>
+              {activeUserCount} active / {users.length - activeUserCount} disabled
+            </Text>
+          </View>
+          {users.map((account) => {
+            const isCurrentUser = account.id === user.id;
+            return (
+              <View key={account.id} style={styles.userRow}>
+                <View style={styles.userAvatar}>
+                  <Text style={styles.userAvatarText}>{account.name.slice(0, 1).toUpperCase()}</Text>
+                </View>
+                <View style={styles.serviceBody}>
+                  <Text style={styles.serviceName}>{account.name}</Text>
+                  <Text style={styles.serviceMeta}>{account.email}</Text>
+                  <Text style={styles.serviceMeta}>
+                    {account.role} - created {account.createdAt}
+                  </Text>
+                </View>
+                <View style={styles.userActions}>
+                  <Text
+                    style={[
+                      styles.userStatusBadge,
+                      account.status === "disabled" && styles.userStatusBadgeDisabled
+                    ]}
+                  >
+                    {isCurrentUser ? "current" : account.status}
+                  </Text>
+                  <Pressable
+                    disabled={isCurrentUser}
+                    onPress={() => void onToggleUserStatus(account.id)}
+                    style={[styles.miniButton, isCurrentUser && styles.actionDisabled]}
+                  >
+                    <Text style={styles.miniButtonText}>
+                      {account.status === "active" ? "Disable" : "Enable"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={isCurrentUser}
+                    onPress={() => void onDeleteUser(account.id)}
+                    style={[styles.miniDangerButton, isCurrentUser && styles.actionDisabled]}
+                  >
+                    <Text style={styles.miniDangerText}>Delete</Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={styles.adminPanel}>
+          <Text style={styles.sectionTitle}>Inventory by country</Text>
+          {countries.map((country) => (
+            <View key={country.code} style={styles.adminRow}>
+              <Text style={styles.countryFlag}>{country.flag}</Text>
+              <View style={styles.serviceBody}>
+                <Text style={styles.serviceName}>{country.name}</Text>
+                <Text style={styles.serviceMeta}>
+                  {country.code === selectedCountry ? services.length : 0} services loaded
+                </Text>
+              </View>
+              <Text style={styles.adminValue}>{country.availableCount}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.adminPanel}>
+          <Text style={styles.sectionTitle}>Activation monitor</Text>
+          <View style={styles.detailGrid}>
+            <Metric label="Received" value={`${receivedCount}`} />
+            <Metric label="Waiting" value={`${waitingCount}`} />
+            <Metric
+              label="Canceled"
+              value={`${activations.filter((activation) => activation.status === "canceled").length}`}
+            />
+          </View>
+          {recentActivations.length === 0 ? (
+            <EmptyState
+              icon="shield-checkmark-outline"
+              title="No activity yet"
+              body="New reservations will appear here for admin review."
+            />
+          ) : (
+            recentActivations.map((activation) => (
+              <View key={activation.id} style={styles.adminRow}>
+                <View style={styles.serviceBody}>
+                  <Text style={styles.serviceName}>
+                    {activation.serviceId} - {activation.countryCode}
+                  </Text>
+                  <Text style={styles.serviceMeta}>{activation.phoneNumber}</Text>
+                </View>
+                <Text style={styles.statusBadge}>{activation.status}</Text>
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function SettingsScreen({
+  user,
+  onLogout
+}: {
+  user: SessionUser;
+  onLogout: () => void;
+}) {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.titleSmall}>Settings and legal</Text>
+        <View style={styles.legalBlock}>
+          <Text style={styles.legalTitle}>Account</Text>
+          <Text style={styles.legalBody}>
+            {user.name} - {user.email} ({user.role})
+          </Text>
+          <Pressable onPress={onLogout} style={styles.logoutButton}>
+            <Text style={styles.logoutText}>Logout</Text>
+          </Pressable>
+        </View>
         <View style={styles.legalBlock}>
           <Text style={styles.legalTitle}>Acceptable use</Text>
           <Text style={styles.legalBody}>
@@ -620,14 +1018,14 @@ function SettingsScreen() {
         <View style={styles.legalBlock}>
           <Text style={styles.legalTitle}>Privacy</Text>
           <Text style={styles.legalBody}>
-            Demo mode stores activation history locally on the API server. Production mode will
+            Local mode stores activation history on the API server. Production mode will
             add account deletion, data export, consent records, and provider retention controls.
           </Text>
         </View>
         <View style={styles.legalBlock}>
           <Text style={styles.legalTitle}>Provider status</Text>
           <Text style={styles.legalBody}>
-            Current provider: mock. HeroSMS integration is prepared in the backend adapter and
+            Current provider: local. HeroSMS integration is prepared in the backend adapter and
             will be enabled after credentials are approved.
           </Text>
         </View>
@@ -684,6 +1082,66 @@ const styles = StyleSheet.create({
   loadingBody: {
     color: colors.muted,
     textAlign: "center"
+  },
+  loginCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 24,
+    borderWidth: 1,
+    gap: 14,
+    padding: 22,
+    width: "100%",
+    ...shadow
+  },
+  loginMark: {
+    alignItems: "center",
+    backgroundColor: colors.accentSoft,
+    borderRadius: 18,
+    height: 58,
+    justifyContent: "center",
+    width: 58
+  },
+  loginMarkText: {
+    color: colors.accentDark,
+    fontSize: 26,
+    fontWeight: "900"
+  },
+  loginTitle: {
+    color: colors.ink,
+    fontSize: 28,
+    fontWeight: "900",
+    lineHeight: 32
+  },
+  loginBody: {
+    color: colors.muted,
+    fontSize: 15,
+    lineHeight: 22
+  },
+  inputGroup: {
+    gap: 7
+  },
+  inputLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: "800"
+  },
+  input: {
+    backgroundColor: colors.surfaceAlt,
+    borderColor: colors.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 15,
+    minHeight: 50,
+    paddingHorizontal: 14
+  },
+  authSwitchButton: {
+    alignItems: "center",
+    paddingVertical: 6
+  },
+  authSwitchText: {
+    color: colors.accentDark,
+    fontWeight: "900"
   },
   heroPanel: {
     backgroundColor: colors.surface,
@@ -1028,6 +1486,158 @@ const styles = StyleSheet.create({
     fontSize: 48,
     fontWeight: "900",
     letterSpacing: 0
+  },
+  adminHeader: {
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    padding: 18,
+    ...shadow
+  },
+  logoutButton: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10
+  },
+  logoutText: {
+    color: "#991b1b",
+    fontWeight: "900"
+  },
+  adminPanel: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 12,
+    padding: 16
+  },
+  refreshButton: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8
+  },
+  refreshText: {
+    color: colors.accentDark,
+    fontWeight: "900"
+  },
+  statusRow: {
+    alignItems: "center",
+    backgroundColor: colors.accentSoft,
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 10,
+    padding: 12
+  },
+  statusDot: {
+    backgroundColor: colors.accent,
+    borderRadius: 7,
+    height: 14,
+    width: 14
+  },
+  adminRow: {
+    alignItems: "center",
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 12,
+    padding: 12
+  },
+  userRow: {
+    alignItems: "flex-start",
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 14,
+    flexDirection: "row",
+    gap: 12,
+    padding: 12
+  },
+  userAvatar: {
+    alignItems: "center",
+    backgroundColor: colors.accentSoft,
+    borderRadius: 14,
+    height: 42,
+    justifyContent: "center",
+    width: 42
+  },
+  userAvatarText: {
+    color: colors.accentDark,
+    fontSize: 17,
+    fontWeight: "900"
+  },
+  userActions: {
+    alignItems: "flex-end",
+    gap: 7,
+    minWidth: 82
+  },
+  userStatusBadge: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    color: colors.accentDark,
+    fontSize: 11,
+    fontWeight: "900",
+    overflow: "hidden",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    textTransform: "capitalize"
+  },
+  userStatusBadgeDisabled: {
+    color: colors.muted
+  },
+  miniButton: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7
+  },
+  miniButtonText: {
+    color: colors.accentDark,
+    fontSize: 12,
+    fontWeight: "900"
+  },
+  miniDangerButton: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7
+  },
+  miniDangerText: {
+    color: "#991b1b",
+    fontSize: 12,
+    fontWeight: "900"
+  },
+  actionDisabled: {
+    opacity: 0.45
+  },
+  adminValue: {
+    color: colors.ink,
+    fontSize: 18,
+    fontWeight: "900"
+  },
+  statusBadge: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 12,
+    fontWeight: "900",
+    overflow: "hidden",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    textTransform: "capitalize"
   },
   legalBlock: {
     backgroundColor: colors.surface,

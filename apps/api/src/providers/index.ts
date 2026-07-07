@@ -1,11 +1,17 @@
 import { HeroSmsProvider } from "./heroSmsProvider.js";
-import { MockSmsProvider } from "./mockSmsProvider.js";
+import { LocalSmsProvider } from "./localSmsProvider.js";
 import type { SmsProvider } from "./smsProvider.js";
 
+export type ProviderMode = "herosms" | "local";
+
+export function getProviderMode(): ProviderMode {
+  return process.env.SMS_PROVIDER === "herosms" ? "herosms" : "local";
+}
+
 export function createSmsProvider(): SmsProvider {
-  if (process.env.SMS_PROVIDER === "herosms") {
+  if (getProviderMode() === "herosms") {
     return new HeroSmsProvider();
   }
 
-  return new MockSmsProvider();
+  return new LocalSmsProvider();
 }

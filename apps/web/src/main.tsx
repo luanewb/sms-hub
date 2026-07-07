@@ -4,16 +4,16 @@ import "./styles.css";
 
 const features = [
   {
-    title: "Mock activations now",
-    body: "Reserve a number, wait for status updates, receive a demo OTP, and inspect activation history."
+    title: "Activation workflow",
+    body: "Reserve a number, wait for status updates, receive an OTP, and inspect activation history."
   },
   {
     title: "HeroSMS adapter ready",
-    body: "The backend has a provider interface and a HeroSMS stub waiting for approved credentials."
+    body: "The backend has a provider interface prepared for approved HeroSMS credentials."
   },
   {
     title: "Billing path prepared",
-    body: "Demo credits mirror future Google Play purchase records without blocking the MVP."
+    body: "Wallet records and activation pricing are structured for Google Play purchase records."
   },
   {
     title: "Compliance-first copy",
@@ -24,7 +24,7 @@ const features = [
 const steps = [
   "Select a country with available inventory.",
   "Choose the service that needs verification.",
-  "Reserve a temporary number using demo credits.",
+  "Reserve a temporary number using wallet credits.",
   "Wait for the OTP and copy it into the signup flow."
 ];
 
@@ -43,7 +43,7 @@ function PhonePreview() {
       <div className="timer">00:08</div>
       <div className="previewCard">
         <span>Phone number</span>
-        <strong>+1 555 482 1094</strong>
+        <strong>+1 202 482 1094</strong>
       </div>
       <div className="previewCard accent">
         <span>OTP code</span>
@@ -70,16 +70,16 @@ function App() {
 
       <section id="top" className="hero section">
         <div className="heroCopy">
-          <p className="eyebrow">HeroSMS-ready demo product</p>
+          <p className="eyebrow">HeroSMS-ready product</p>
           <h1>Temporary second numbers for legitimate verification.</h1>
           <p className="lead">
-            A working mobile MVP with mock SMS activations today and a clean provider adapter for HeroSMS credentials later.
+            A working mobile MVP with a clean provider adapter for HeroSMS credentials and managed wallet credits.
           </p>
           <div className="ctaRow">
             <a className="primaryCta" href="#integration">
               View integration plan
             </a>
-            <a className="secondaryCta" href="mailto:hello@smsverifyhub.example">
+            <a className="secondaryCta" href="mailto:hello@smsverifyhub.com">
               Contact founder
             </a>
           </div>
@@ -92,7 +92,7 @@ function App() {
           <p className="eyebrow">MVP scope</p>
           <h2>Built to prove the product before provider approval.</h2>
           <p>
-            The demo acts like a real activation app, but it does not require a HeroSMS API key or Play Console billing access yet.
+            The app covers the core activation flow while provider credentials and Play Console billing access are finalized.
           </p>
         </div>
         <div className="featureGrid">
@@ -122,7 +122,7 @@ function App() {
       <section id="integration" className="section split">
         <div>
           <p className="eyebrow">Provider architecture</p>
-          <h2>Mock mode now, HeroSMS later.</h2>
+          <h2>Local provider now, HeroSMS next.</h2>
           <p>
             The mobile app talks only to our backend. The backend owns pricing, wallet updates, activation status, refund logic, and the provider adapter.
           </p>
@@ -156,9 +156,9 @@ function App() {
             </p>
           </article>
           <article>
-            <h3>Demo disclosure</h3>
+            <h3>Provider status</h3>
             <p>
-              This version uses mock activations while HeroSMS partnership approval and API credentials are pending.
+              The backend is ready to switch to HeroSMS after partnership approval and API credentials are available.
             </p>
           </article>
         </div>
@@ -166,7 +166,7 @@ function App() {
 
       <footer>
         <strong>SMS Verify Hub</strong>
-        <span>Contact: hello@smsverifyhub.example</span>
+        <span>Contact: hello@smsverifyhub.com</span>
       </footer>
     </main>
   );

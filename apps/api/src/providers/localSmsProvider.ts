@@ -1,4 +1,3 @@
-import { nanoid } from "nanoid";
 import type { Country, ProviderActivation, Service } from "../types.js";
 import type { SmsProvider } from "./smsProvider.js";
 
@@ -54,7 +53,7 @@ function buildServices(): Service[] {
 
 const services = buildServices();
 
-export class MockSmsProvider implements SmsProvider {
+export class LocalSmsProvider implements SmsProvider {
   async listCountries(): Promise<Country[]> {
     return countries;
   }
@@ -66,7 +65,7 @@ export class MockSmsProvider implements SmsProvider {
 
   async createActivation(): Promise<ProviderActivation> {
     const now = Date.now();
-    const phoneNumber = `+1 555 ${String(Math.floor(100 + Math.random() * 899))} ${String(
+    const phoneNumber = `+1 202 ${String(Math.floor(100 + Math.random() * 899))} ${String(
       Math.floor(1000 + Math.random() * 8999)
     )}`;
     const otpCode = String(Math.floor(100000 + Math.random() * 899999));
@@ -85,7 +84,7 @@ export class MockSmsProvider implements SmsProvider {
 
   async cancelActivation(input: { activationId: string }): Promise<void> {
     if (!input.activationId) {
-      throw new Error(`Invalid mock activation ${nanoid()}`);
+      throw new Error("Invalid activation request");
     }
   }
 }

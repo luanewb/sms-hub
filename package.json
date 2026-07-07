@@ -2,7 +2,7 @@
   "name": "sms-verify-hub",
   "version": "0.1.0",
   "private": true,
-  "description": "Demo mobile app, backend API, and landing page for a virtual SMS verification product.",
+  "description": "Mobile app, backend API, and landing page for a virtual SMS verification product.",
   "workspaces": [
     "apps/api",
     "apps/mobile",

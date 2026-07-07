@@ -4,10 +4,10 @@ import request from "supertest";
 import { createApp } from "./app.js";
 import { resetStoreForTests } from "./store.js";
 
-test("health endpoint reports mock mode", async () => {
+test("health endpoint reports local mode", async () => {
   const response = await request(createApp()).get("/health").expect(200);
   assert.equal(response.body.ok, true);
-  assert.equal(response.body.mode, "mock");
+  assert.equal(response.body.mode, "local");
 });
 
 test("catalog exposes countries and services", async () => {
@@ -17,6 +17,51 @@ test("catalog exposes countries and services", async () => {
 
   const services = await request(app).get("/catalog/services?country=US").expect(200);
   assert.ok(services.body.some((service: { id: string }) => service.id === "telegram"));
+});
+
+test("auth stores users and returns public user records", async () => {
+  await resetStoreForTests();
+  const app = createApp();
+
+  const registered = await request(app)
+    .post("/auth/register")
+    .send({ name: "Luan", email: "luan@example.com", password: "secret1" })
+    .expect(201);
+  assert.equal(registered.body.user.email, "luan@example.com");
+  assert.equal(registered.body.user.role, "user");
+  assert.equal(registered.body.user.passwordHash, undefined);
+  assert.match(registered.body.token, /^[^.]+\.[^.]+$/);
+
+  const loggedIn = await request(app)
+    .post("/auth/login")
+    .send({ email: "luan@example.com", password: "secret1" })
+    .expect(200);
+  assert.equal(loggedIn.body.user.id, registered.body.user.id);
+  assert.match(loggedIn.body.token, /^[^.]+\.[^.]+$/);
+
+  await request(app).get("/admin/users").expect(401);
+  await request(app)
+    .get("/admin/users")
+    .set("Authorization", `Bearer ${registered.body.token}`)
+    .expect(403);
+
+  const admin = await request(app)
+    .post("/auth/login")
+    .send({ email: "admin@smsverifyhub.local", password: "admin123" })
+    .expect(200);
+  assert.equal(admin.body.user.role, "admin");
+
+  const users = await request(app)
+    .get("/admin/users")
+    .set("Authorization", `Bearer ${admin.body.token}`)
+    .expect(200);
+  assert.ok(users.body.some((user: { id: string }) => user.id === registered.body.user.id));
+  assert.equal(users.body.some((user: { passwordHash?: string }) => user.passwordHash), false);
+
+  await request(app)
+    .post(`/admin/users/${admin.body.user.id}/toggle-status`)
+    .set("Authorization", `Bearer ${admin.body.token}`)
+    .expect(400);
 });
 
 test("activation deducts balance and later returns an OTP", async () => {

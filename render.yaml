@@ -13,8 +13,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20
-      - key: PROVIDER_MODE
-        value: mock
+      - key: SMS_PROVIDER
+        value: local
 
   - type: web
     name: sms-hub-web
